@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fitness Tracker</title>
+<style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+    h1 { text-align: center; }
+    .exercise { background: white; padding: 10px; margin-bottom: 10px; border-radius: 8px; }
+    input, button, select { margin: 5px; padding: 5px; }
+    .btn { background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    .btn:hover { background: #45a049; }
+    .wrap { max-width: 850px; margin: 0 auto; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .controls input[type="number"] { width: 110px; }
+    .controls select { min-width: 180px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .muted { color: #666; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🏋️ Fitness Tracker</h1>
+
+<div class="exercise">
+    <div class="controls">
+        <select id="exerciseSelect" aria-label="Oefening kiezen"></select>
+        <input type="number" id="sets" placeholder="Sets" min="1" inputmode="numeric">
+        <input type="number" id="reps" placeholder="Reps" min="1" inputmode="numeric">
+        <input type="number" id="weight" placeholder="Gewicht (kg)" min="0" step="0.5" inputmode="decimal">
+        <button class="btn" id="addEntryBtn">Toevoegen</button>
+    </div>
+    <div class="row">
+        <input type="text" id="newExercise" placeholder="Nieuwe oefening toevoegen">
+        <button class="btn" id="addExerciseBtn">Oefening toevoegen</button>
+        <button class="btn" id="clearLogBtn" title="Verwijder alle logs (lokale opslag)">Log wissen</button>
+    </div>
+    <div class="muted">Gegevens worden lokaal op je toestel opgeslagen (LocalStorage).</div>
+</div>
+
+<h2>📜 Log</h2>
+<div id="log"></div>
+</div>
+
+<script>
+    const defaultExercises = [
+        "Bench Press",
+        "Shoulder Press",
+        "Squats",
+        "Lunges",
+        "Overhead Press",
+        "Bicep Curls",
+        "Triceps Extension",
+        "Overhead Triceps Extension",
+        "Lateral Raise",
+        "Rows",
+        "Farmer Walks"
+    ];
+
+    let exercises = JSON.parse(localStorage.getItem("exercises")) || defaultExercises;
+    let logEntries = JSON.parse(localStorage.getItem("logEntries")) || [];
+
+    function save(key, value) {
+        localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function populateExercises() {
+        const select = document.getElementById("exerciseSelect");
+        select.innerHTML = "";
+        exercises.forEach(ex => {
+            const option = document.createElement("option");
+            option.value = ex;
+            option.textContent = ex;
+            select.appendChild(option);
+        });
+    }
+
+    function addExercise() {
+        const input = document.getElementById("newExercise");
+        const newEx = input.value.trim();
+        if (!newEx) return;
+        if (!exercises.includes(newEx)) {
+            exercises.push(newEx);
+            exercises.sort((a, b) => a.localeCompare(b));
+            save("exercises", exercises);
+            populateExercises();
+        }
+        input.value = "";
+    }
+
+    function addEntry() {
+        const ex = document.getElementById("exerciseSelect").value;
+        const sets = parseInt(document.getElementById("sets").value);
+        const reps = parseInt(document.getElementById("reps").value);
+        const weight = parseFloat(document.getElementById("weight").value);
+        if (!ex || !sets || !reps || isNaN(weight)) return;
+
+        const now = new Date();
+        const date = now.toLocaleDateString();
+        const time = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const entry = { id: crypto.randomUUID(), exercise: ex, sets, reps, weight, date, time };
+
+        logEntries.push(entry);
+        save("logEntries", logEntries);
+        renderLog();
+
+        document.getElementById("sets").value = "";
+        document.getElementById("reps").value = "";
+        document.getElementById("weight").value = "";
+    }
+
+    function deleteEntry(id) {
+        logEntries = logEntries.filter(e => e.id !== id);
+        save("logEntries", logEntries);
+        renderLog();
+    }
+
+    function volumeOf(e) {
+        return e.sets * e.reps * e.weight;
+    }
+
+    function renderLog() {
+        const logDiv = document.getElementById("log");
+        logDiv.innerHTML = "";
+        const entries = [...logEntries].reverse();
+
+        if (entries.length === 0) {
+            logDiv.innerHTML = '<div class="exercise">Nog geen logs. Voeg een oefening toe hierboven.</div>';
+            return;
+        }
+
+        entries.forEach(e => {
+            const div = document.createElement("div");
+            div.className = "exercise";
+            const vol = volumeOf(e).toFixed(1);
+            div.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap: wrap;">
+                    <div><strong>${e.exercise}</strong><br>
+                        <span class="muted">${e.date} ${e.time}</span>
+                    </div>
+                    <div>${e.sets} sets × ${e.reps} reps × ${e.weight} kg<br>
+                        <span class="muted">Totaal volume: ${vol} kg</span>
+                    </div>
+                    <div>
+                        <button class="btn" data-del="${e.id}">Verwijderen</button>
+                    </div>
+                </div>
+            `;
+            logDiv.appendChild(div);
+        });
+
+        // bind delete buttons
+        document.querySelectorAll("[data-del]").forEach(btn => {
+            btn.addEventListener("click", () => deleteEntry(btn.getAttribute("data-del")));
+        });
+    }
+
+    function clearLog() {
+        if (confirm("Weet je zeker dat je alle logs wilt verwijderen?")) {
+            logEntries = [];
+            save("logEntries", logEntries);
+            renderLog();
+        }
+    }
+
+    // Events
+    document.getElementById("addExerciseBtn").addEventListener("click", addExercise);
+    document.getElementById("addEntryBtn").addEventListener("click", addEntry);
+    document.getElementById("clearLogBtn").addEventListener("click", clearLog);
+
+    // Allow Enter key to add entry quickly
+    ["sets", "reps", "weight"].forEach(id => {
+        document.getElementById(id).addEventListener("keydown", e => {
+            if (e.key === "Enter") addEntry();
+        });
+    });
+
+    populateExercises();
+    renderLog();
+</script>
+</body>
+</html>
